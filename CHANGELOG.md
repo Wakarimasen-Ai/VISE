@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Package capabilities in `vise-bundle.json` (`scripts/package-runner-bundle.ps1`, #626):** the Windows bundle lists `byte_ranges`, `addon_by_key` and `needs` in `features`, so a tool can check what vise-vfs reads from a package instead of comparing versions.
 
+### Fixed
+
+- **Black screen on Darner Native with `.dgtex` files installed (`plugins/vise-textures`, `adapters/xinput1_4`, #630):** Darner imports `xinput1_4.dll` itself, so Windows' copy can be loaded before VISE's proxy. `vise-textures` looked the native file bridge up by that name, got Windows' copy and never bound, and every texture pool the game opened then waited 30 seconds. The plugin now asks every loaded `xinput1_4.dll` for the bridge, and the proxy waits for the plugin once at most instead of once per pool.
+
 ## [1.2.1] - 2026-12-29
 
 [Full release notes](docs/releases/v1.2.1.md)

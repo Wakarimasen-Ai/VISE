@@ -37,9 +37,66 @@ void** nt_read_slot() {
     }
     return nullptr;
 }
+
+// Darner imports xinput1_4.dll, so Windows' copy is there before VISE's proxy of that name.
+int lookup_test(const char* fixture, const std::filesystem::path& root) {
+    wchar_t system[MAX_PATH]{};
+    GetSystemDirectoryW(system, MAX_PATH);
+    const HMODULE windows = LoadLibraryW((std::filesystem::path(system) / "xinput1_4.dll").c_str());
+    const auto proxy_path = root / "xinput1_4.dll";
+    std::filesystem::copy_file(std::filesystem::path(fixture), proxy_path);
+    const HMODULE proxy = LoadLibraryW(proxy_path.c_str());
+    if (!windows || !proxy || windows == proxy) return 1;
+    check(GetModuleHandleW(L"xinput1_4.dll") == windows, "Windows' copy is the one found by name");
+    const auto get = reinterpret_cast<const void* (*)() noexcept>(GetProcAddress(proxy, "vise_native_file_bridge"));
+    const void* const expected = get ? get() : nullptr;
+    const void* const found = vise_textures::find_native_file_bridge();
+    check(expected != nullptr && found == expected, "the proxy's bridge is found behind Windows' xinput1_4.dll");
+    FreeLibrary(proxy);
+    FreeLibrary(windows);
+    std::filesystem::remove_all(root);
+    return failures ? 1 : 0;
+}
+
+// Without a plugin to bind, all pool opens together wait once, not each of them.
+int missed_test(const char* fixture, const std::filesystem::path& root) {
+    const auto pool = root / "test.ttpf";
+    { std::ofstream out(pool, std::ios::binary); out << "RDS5test"; }
+    const auto runner_path = root / "darner_native.dll";
+    std::filesystem::copy_file(std::filesystem::path(fixture), runner_path);
+    const HMODULE runner = LoadLibraryW(runner_path.c_str());
+    if (!runner) return 1;
+    const auto open = reinterpret_cast<HANDLE (*)(const wchar_t*, DWORD)>(GetProcAddress(runner, "runner_open"));
+    const auto close = reinterpret_cast<BOOL (*)(HANDLE)>(GetProcAddress(runner, "runner_close"));
+    if (!open || !close) return 1;
+    vise_textures::native_file_bridge_wait_ms = 300u;
+    vise_textures::prepare_native_file_bridge(runner);
+    const auto* bridge = vise_native_file_bridge();
+    check(bridge != nullptr, "bridge installed");
+    if (!bridge) return 1;
+    const auto since = GetTickCount64();
+    for (int i = 0; i < 10; ++i) {
+        const HANDLE file = open(pool.c_str(), 0);
+        check(file != INVALID_HANDLE_VALUE, "a pool still opens as the stock file");
+        close(file);
+    }
+    const auto took = GetTickCount64() - since;
+    check(took >= 250u, "the first open waits for the plugin");
+    check(took < 1500u, "the opens after it do not wait again");
+    check(!bridge->bind(&view, nullptr), "a late plugin is refused: stock headers were read");
+    bridge->remove();
+    FreeLibrary(runner);
+    std::filesystem::remove_all(root);
+    return failures ? 1 : 0;
+}
 }
 
 int main(int argc, char** argv) {
+    if (argc == 4) {
+        const auto dir = std::filesystem::path(argv[2]) / (argv[3] + std::to_string(GetCurrentProcessId()));
+        std::filesystem::create_directories(dir);
+        return std::strcmp(argv[3], "lookup") == 0 ? lookup_test(argv[1], dir) : missed_test(argv[1], dir);
+    }
     if (argc != 3) return 1;
     const auto root = std::filesystem::path(argv[2]) / std::to_string(GetCurrentProcessId());
     std::filesystem::create_directories(root);

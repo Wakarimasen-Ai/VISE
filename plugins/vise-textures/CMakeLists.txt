@@ -149,6 +149,11 @@ if(BUILD_TESTING)
         add_test(NAME vise.offline.textures_native_bridge COMMAND vise_textures_native_bridge_tests
             $<TARGET_FILE:vise_textures_fake_runner> "${CMAKE_CURRENT_BINARY_DIR}/native-bridge-fixture")
         set_tests_properties(vise.offline.textures_native_bridge PROPERTIES TIMEOUT 15)
+        foreach(bridge_case IN ITEMS lookup missed)
+            add_test(NAME vise.offline.textures_native_bridge_${bridge_case} COMMAND vise_textures_native_bridge_tests
+                $<TARGET_FILE:vise_textures_fake_runner> "${CMAKE_CURRENT_BINARY_DIR}/native-bridge-fixture" ${bridge_case})
+            set_tests_properties(vise.offline.textures_native_bridge_${bridge_case} PROPERTIES TIMEOUT 15)
+        endforeach()
     endif()
     add_executable(vise_textures_tests
         tests/texture_tests.cpp

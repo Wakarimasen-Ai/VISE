@@ -159,3 +159,9 @@ extern "C" __declspec(dllexport) std::uint64_t runner_position(HANDLE file) {
 extern "C" __declspec(dllexport) BOOL runner_close(HANDLE file) {
     return CloseHandle(file);
 }
+
+// Lets a copy named xinput1_4.dll stand in for VISE's proxy in the bridge lookup test.
+extern "C" __declspec(dllexport) const void* vise_native_file_bridge() noexcept {
+    static const int marker = 0;
+    return &marker;
+}
