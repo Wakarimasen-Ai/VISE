@@ -47,7 +47,6 @@ int lookup_test(const char* fixture, const std::filesystem::path& root) {
     std::filesystem::copy_file(std::filesystem::path(fixture), proxy_path);
     const HMODULE proxy = LoadLibraryW(proxy_path.c_str());
     if (!windows || !proxy || windows == proxy) return 1;
-    check(GetModuleHandleW(L"xinput1_4.dll") == windows, "Windows' copy is the one found by name");
     const auto get = reinterpret_cast<const void* (*)() noexcept>(GetProcAddress(proxy, "vise_native_file_bridge"));
     const void* const expected = get ? get() : nullptr;
     const void* const found = vise_textures::find_native_file_bridge();

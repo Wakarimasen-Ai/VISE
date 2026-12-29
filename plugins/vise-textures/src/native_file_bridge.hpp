@@ -4,6 +4,8 @@
 
 #include <cwchar>
 #include <iterator>
+#include <memory>
+#include <new>
 #include <psapi.h>
 
 // The proxy is loaded synchronously by Darner before mods::file_reads::look().
@@ -24,12 +26,23 @@ void prepare_native_file_bridge_for_proxy(HMODULE proxy) noexcept;
 // loaded module of that name is asked instead.
 inline const NativeFileBridge* find_native_file_bridge() noexcept {
     using Get = const NativeFileBridge* (*)() noexcept;
-    HMODULE modules[2048]{};
-    DWORD needed = 0;
-    if (!K32EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &needed)) return nullptr;
-    const DWORD count = needed / sizeof(HMODULE) < std::size(modules)
-                            ? static_cast<DWORD>(needed / sizeof(HMODULE))
-                            : static_cast<DWORD>(std::size(modules));
+    HMODULE few[1024]{};
+    std::unique_ptr<HMODULE[]> many;
+    HMODULE* modules = few;
+    DWORD room = static_cast<DWORD>(std::size(few));
+    DWORD count = 0;
+    for (;;) {
+        DWORD needed = 0;
+        if (!K32EnumProcessModules(GetCurrentProcess(), modules, room * sizeof(HMODULE), &needed)) return nullptr;
+        count = needed / sizeof(HMODULE);
+        if (count <= room) break;
+        // More are loaded than fit. Leave room for some that come before the next look.
+        const DWORD larger = count + 64u;
+        many.reset(new (std::nothrow) HMODULE[larger]);
+        if (!many) return nullptr;
+        modules = many.get();
+        room = larger;
+    }
     for (DWORD i = 0; i < count; ++i) {
         wchar_t name[64]{};
         if (!K32GetModuleBaseNameW(GetCurrentProcess(), modules[i], name, static_cast<DWORD>(std::size(name))) ||
