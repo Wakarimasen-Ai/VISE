@@ -6,8 +6,6 @@
 #include <winternl.h>
 
 namespace vise_textures {
-unsigned long long native_file_bridge_wait_ms = 30000u;
-
 namespace {
 using NtRead = NTSTATUS (NTAPI*)(HANDLE, HANDLE, PIO_APC_ROUTINE, PVOID,
                                 PIO_STATUS_BLOCK, PVOID, ULONG, PLARGE_INTEGER, PULONG);
@@ -72,10 +70,7 @@ const PoolFileView* view_of(const wchar_t* path) noexcept {
     // A disabled/missing plugin cannot hang startup indefinitely.
     const ULONGLONG since = GetTickCount64();
     while (!g_bound.load(std::memory_order_acquire)) {
-        // Once one open has given up, none waits again: bind() refuses from then on, and
-        // a wait for each of the pools would keep the game on a black screen for minutes.
-        if (g_missed.load(std::memory_order_acquire)) return nullptr;
-        if (GetTickCount64() - since >= native_file_bridge_wait_ms) {
+        if (GetTickCount64() - since >= 30000u) {
             g_missed.store(true, std::memory_order_release);
             return nullptr;
         }

@@ -1037,8 +1037,8 @@ void drop_file_pools() {
 }
 
 // Whether the runner reads the pools itself and its file calls lead here now.
-bool hook_runner_files() {
-    if (const auto* bridge = find_native_file_bridge()) {
+bool hook_runner_files(const std::filesystem::path& base_dir) {
+    if (const auto* bridge = find_native_file_bridge(base_dir)) {
         if (!bridge->bind(&file_view_of, &log_runner_line)) {
             log_line("native file bridge could not bind texture views");
             return false;
@@ -1718,14 +1718,14 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         if (!target.available || target.build != "1.0.2.1" ||
             target.image_size < kExpectedImageSize || target.timestamp != kExpectedTimestamp ||
             target.base == 0 || !has_any_dgtex_candidate(base_dir)) {
-            if (const auto* bridge = find_native_file_bridge()) (void)bridge->bind(nullptr, nullptr);
+            if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
             return;  // Let vise_plugin_init run normal standby/diagnostics logging.
         }
         std::string tried;
         const auto game_root = vise::launcher::find_game_root(
             base_dir, exe_path().parent_path(), has_game_data, tried);
         if (!has_game_data(game_root)) {
-            if (const auto* bridge = find_native_file_bridge()) (void)bridge->bind(nullptr, nullptr);
+            if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
             return;  // Let vise_plugin_init report the missing game folder cleanly.
         }
         g_ready.close();
@@ -1750,7 +1750,7 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         // Arm the DStorageGetFactory IAT hook synchronously BEFORE spawning staging/worker
         // so the game's first DirectStorage call cannot beat us — unless the runner reads
         // pools directly or verifies its HAL IAT slots on startup (LMB 0.9.1+).
-        if (!hook_runner_files() && !runner_verifies_hal_iat()) {
+        if (!hook_runner_files(base_dir) && !runner_verifies_hal_iat()) {
             std::string arm_err;
             (void)try_arm_iat_hook_now(arm_err);
         }
@@ -1796,14 +1796,14 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
     }
     log_line(std::string("vise-textures 0.1.0 loaded (GTA VI 1.0.2.1 / VISE)"));
     if (!target.available) {
-        if (const auto* bridge = find_native_file_bridge()) (void)bridge->bind(nullptr, nullptr);
+        if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
         log_line("no matched game image from VISE; standby (nothing hooked)");
         return;
     }
     // Empty installs never inspect game data, touch DirectStorage, or launch a worker.
     const auto paths = find_dgtex(base_dir);
     if (paths.empty()) {
-        if (const auto* bridge = find_native_file_bridge()) (void)bridge->bind(nullptr, nullptr);
+        if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
         return;
     }
     if (target.build != "1.0.2.1" || target.image_size < kExpectedImageSize ||
@@ -1829,7 +1829,7 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         g_thread = std::thread(worker);
     };
     // Before the texture files are read: it decides what they are made into.
-    hook_runner_files();
+    hook_runner_files(base_dir);
     const bool started = any_dgtex_header(paths);
     if (started) {
         start_worker();

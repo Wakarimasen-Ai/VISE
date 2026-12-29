@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- **Black screen on Darner Native with `.dgtex` files installed (`plugins/vise-textures`, `adapters/xinput1_4`, #630):** Darner imports `xinput1_4.dll` itself, so Windows' copy can be loaded before VISE's proxy. `vise-textures` looked the native file bridge up by that name, got Windows' copy and never bound, and every texture pool the game opened then waited 30 seconds. The plugin now asks every loaded `xinput1_4.dll` for the bridge, and the proxy waits for the plugin once at most instead of once per pool.
+- **Black screen on Darner Native with `.dgtex` files installed (`plugins/vise-textures`, #630):** the plugin looked the proxy up by the name `xinput1_4.dll` and could get Windows' copy, which Darner loads first. It never bound its texture views, so every `.ttpf` open waited 30 seconds.
 
 ## [1.2.1] - 2026-12-29
 
